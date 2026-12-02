@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <meta name="description" content="Личный учёт ежедневных доходов">
+  <title>Мои доходы</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">ЛИЧНЫЕ ФИНАНСЫ</p>
+        <h1>Мои доходы</h1>
+      </div>
+      <span class="local-badge"><span></span> Локальное хранение</span>
+    </header>
+
+    <section class="summary-grid" aria-label="Сводка доходов">
+      <article class="summary-card primary">
+        <p>Доход за выбранный месяц</p>
+        <strong id="monthTotal">0 ₽</strong>
+        <small id="monthLabel">—</small>
+      </article>
+      <article class="summary-card">
+        <p>За сегодня</p>
+        <strong id="todayTotal">0 ₽</strong>
+        <small id="todayLabel">Сегодня</small>
+      </article>
+      <article class="summary-card">
+        <p>Всего записей</p>
+        <strong id="entryCount">0</strong>
+        <small>За всё время</small>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">НОВАЯ ОПЕРАЦИЯ</p>
+          <h2>Добавить доход</h2>
+        </div>
+      </div>
+      <form id="incomeForm" class="income-form">
+        <label>
+          Дата
+          <input id="incomeDate" type="date" required>
+        </label>
+        <label>
+          Сумма, ₽
+          <input id="incomeAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Например, 3500" required>
+        </label>
+        <label class="wide">
+          Комментарий <span class="optional">(необязательно)</span>
+          <input id="incomeNote" type="text" maxlength="120" placeholder="Например, оплата за смену">
+        </label>
+        <button class="button button-primary" id="submitButton" type="submit">Добавить доход</button>
+        <button class="button button-quiet hidden" id="cancelEdit" type="button">Отмена</button>
+      </form>
+      <p class="form-hint" id="formHint">Запись сохранится в памяти этого браузера на этом устройстве.</p>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading history-heading">
+        <div>
+          <p class="eyebrow">АНАЛИТИКА</p>
+          <h2>История доходов</h2>
+        </div>
+        <div class="toolbar">
+          <label class="month-filter">Месяц
+            <input id="monthFilter" type="month">
+          </label>
+          <button class="button button-secondary" id="exportCsv" type="button">Экспорт CSV</button>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <div class="chart-title">
+          <strong>Доходы по дням</strong>
+          <span id="chartPeriod"></span>
+        </div>
+        <div id="chart" class="chart" role="img" aria-label="График доходов за выбранный месяц">
+          <p class="empty-chart">Добавьте доходы, чтобы увидеть график.</p>
+        </div>
+      </div>
+      <div class="calendar-wrap">
+        <div class="chart-title">
+          <strong>Календарь доходов</strong>
+          <span>Сумма за каждый день</span>
+        </div>
+        <div class="calendar-weekdays" aria-hidden="true">
+          <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span>
+        </div>
+        <div id="calendar" class="calendar" aria-label="Календарь доходов за выбранный месяц"></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Дата</th><th>Комментарий</th><th class="amount-col">Сумма</th><th class="actions-col">Действия</th></tr>
+          </thead>
+          <tbody id="incomeRows">
+            <tr><td colspan="4" class="empty-state">Пока нет записей. Добавьте первый доход выше.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="history-footer">
+        <span id="filteredCount">0 записей</span>
+        <strong id="filteredTotal">Итого: 0 ₽</strong>
+      </div>
+    </section>
+
+    <footer>
+      <p>Данные хранятся только в локальном хранилище браузера (localStorage).</p>
+      <button id="clearAll" class="text-button" type="button">Удалить все данные</button>
+    </footer>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
