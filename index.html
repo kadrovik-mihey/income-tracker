@@ -24,10 +24,9 @@
         <button class="text-button" id="toggleSetup" type="button">Скрыть настройки</button>
       </div>
       <div id="setupContent">
-        <p class="setup-description">Укажи OAuth Client ID из Google Cloud и ID своей таблицы. Эти значения не являются секретными. Доступ к данным будет выдаваться через твой Google-аккаунт.</p>
+        <p class="setup-description">Вставь URL веб-приложения Google Apps Script. Данные хранятся в твоей Google Таблице.</p>
         <div class="setup-grid">
-          <label>Google OAuth Client ID<input id="clientId" type="text" placeholder="123456789-abc.apps.googleusercontent.com" autocomplete="off"></label>
-          <label>Spreadsheet ID<input id="spreadsheetId" type="text" placeholder="ID из адреса Google Таблицы" autocomplete="off"></label>
+          <label class="wide">URL веб-приложения Apps Script<input id="scriptUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
         </div>
         <div class="setup-actions"><button class="button button-primary" id="saveConfig" type="button">Сохранить настройки</button><button class="button button-secondary" id="syncNow" type="button">Синхронизировать</button></div>
         <p class="form-hint" id="syncHint">Создай в таблице лист «Доходы» с колонками: id, date, amount, note, createdAt.</p>
@@ -127,12 +126,11 @@
     </section>
 
     <footer>
-      <p>Источник данных — твоя личная Google Таблица. Доступ предоставляется через Google OAuth.</p>
+      <p>Источник данных — твоя Google Таблица через Google Apps Script.</p>
       <button id="clearAll" class="text-button" type="button">Удалить все данные</button>
     </footer>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="https://accounts.google.com/gsi/client"></script>
   <script src="app.js"></script>
 </body>
 </html>
