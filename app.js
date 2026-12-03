@@ -11,7 +11,7 @@
   const formatDate = iso => { const [y,m,d]=iso.split("-").map(Number); return new Intl.DateTimeFormat("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date(y,m-1,d)); };
   const monthName = iso => { if(!iso)return ""; const [y,m]=iso.split("-").map(Number); return new Intl.DateTimeFormat("ru-RU",{month:"long",year:"numeric"}).format(new Date(y,m-1,1)); };
   function loadConfig(){try{return JSON.parse(localStorage.getItem(CONFIG_KEY)||"{}");}catch{return {};}}
-  function saveConfig(){ config={clientId:$("clientId").value.trim(),spreadsheetId:$("spreadsheetId").value.trim()}; localStorage.setItem(CONFIG_KEY,JSON.stringify(config)); showToast("Настройки сохранены"); }
+  function saveConfig(){ config={scriptUrl:$("scriptUrl").value.trim()}; localStorage.setItem(CONFIG_KEY,JSON.stringify(config)); showToast("Адрес Apps Script сохранён"); }
   function valid(e){return e&&typeof e.id==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&Number.isFinite(Number(e.amount))&&Number(e.amount)>0;}
   function normalizeSheetDate(value){
     if(typeof value==="number"&&Number.isFinite(value)){const d=new Date(Date.UTC(1899,11,30)+Math.round(value)*86400000);return d.toISOString().slice(0,10);}
