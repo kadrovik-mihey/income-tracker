@@ -2,8 +2,8 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const form = $("incomeForm"), dateInput = $("incomeDate"), amountInput = $("incomeAmount"), noteInput = $("incomeNote"), monthFilter = $("monthFilter");
-  const CONFIG_KEY = "income-tracker-worker-config-v1", SESSION_KEY = "income-tracker-worker-session-v1";
-  let entries = [], editingId = null, toastTimer, sessionToken = sessionStorage.getItem(SESSION_KEY) || "";
+  const CONFIG_KEY = "income-tracker-google-config-v1";
+  let entries = [], editingId = null, toastTimer, tokenClient = null, accessToken = null, tokenExpiry = 0, sheetTitle = "Доходы";
   let config = loadConfig();
   const todayISO = () => { const n=new Date(), l=new Date(n.getTime()-n.getTimezoneOffset()*60000); return l.toISOString().slice(0,10); };
   const monthISO = (d=new Date()) => { const l=new Date(d.getTime()-d.getTimezoneOffset()*60000); return l.toISOString().slice(0,7); };
@@ -11,7 +11,7 @@
   const formatDate = iso => { const [y,m,d]=iso.split("-").map(Number); return new Intl.DateTimeFormat("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date(y,m-1,d)); };
   const monthName = iso => { if(!iso)return ""; const [y,m]=iso.split("-").map(Number); return new Intl.DateTimeFormat("ru-RU",{month:"long",year:"numeric"}).format(new Date(y,m-1,1)); };
   function loadConfig(){try{return JSON.parse(localStorage.getItem(CONFIG_KEY)||"{}");}catch{return {};}}
-  function saveConfig(){ config={workerUrl:$("workerUrl").value.trim().replace(/[/]+$/,"")}; localStorage.setItem(CONFIG_KEY,JSON.stringify(config)); showToast("Адрес Worker сохранён"); }
+  function saveConfig(){ config={clientId:$("clientId").value.trim(),spreadsheetId:$("spreadsheetId").value.trim()}; localStorage.setItem(CONFIG_KEY,JSON.stringify(config)); showToast("Настройки сохранены"); }
   function valid(e){return e&&typeof e.id==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&Number.isFinite(Number(e.amount))&&Number(e.amount)>0;}
   function normalizeSheetDate(value){
     if(typeof value==="number"&&Number.isFinite(value)){const d=new Date(Date.UTC(1899,11,30)+Math.round(value)*86400000);return d.toISOString().slice(0,10);}
@@ -28,34 +28,97 @@
   function sum(a){return a.reduce((s,e)=>s+Number(e.amount),0);}
   function selectedEntries(){const m=monthFilter.value;return entries.filter(e=>!m||e.date.startsWith(m)).sort((a,b)=>b.date.localeCompare(a.date)||Number(b.createdAt||0)-Number(a.createdAt||0));}
 
-  function workerBase(){return (config.workerUrl||"").replace(/[/]+$/,"");}
-  async function api(path,options={}){
-    if(!workerBase())throw new Error("Сначала укажи URL Cloudflare Worker и сохрани настройки.");
-    const headers={"Content-Type":"application/json",...(options.headers||{})};
-    if(sessionToken)headers.Authorization="Bearer "+sessionToken;
-    const r=await fetch(workerBase()+path,{...options,headers}),d=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(d.error||"Ошибка Worker: "+r.status);
-    return d;
+  function initGoogle(){
+    if(!window.google?.accounts?.oauth2){setStatus("Google API не загрузился","error");setHint("Не загружена библиотека Google Identity Services. Открой сайт в Safari/Chrome и проверь блокировку сторонних скриптов.");return;}
+    try {
+      tokenClient=google.accounts.oauth2.initTokenClient({
+        client_id:config.clientId,
+        scope:"https://www.googleapis.com/auth/spreadsheets",
+        callback:async response=>{
+          if(response.error){
+            accessToken=null;
+            setStatus("Ошибка авторизации","error");
+            setHint("Google вернул ошибку OAuth: "+response.error+". Проверь Test users и OAuth Client ID.");
+            return;
+          }
+          if(!response.access_token){
+            accessToken=null;
+            setStatus("Токен не получен","error");
+            setHint("Google завершил окно авторизации, но не вернул access_token. Попробуй Safari или Chrome.");
+            return;
+          }
+          accessToken=response.access_token;
+          tokenExpiry=Date.now()+Number(response.expires_in||3600)*1000;
+          setStatus("Токен получен — проверяю таблицу…","connected");
+          setHint("Авторизация Google успешна. Проверяю доступ к указанной таблице…");
+          await syncFromSheet();
+        },
+        error_callback:error=>{
+          accessToken=null;
+          const type=error?.type||"unknown";
+          setStatus("Окно Google не завершено","error");
+          setHint("Google OAuth: "+type+". Если окно закрылось или браузер блокирует popup, открой сайт в Safari/Chrome и повтори подключение.");
+        }
+      });
+    } catch(error) {
+      tokenClient=null;
+      setStatus("Не удалось запустить Google","error");
+      setHint("Ошибка инициализации Google OAuth: "+(error?.message||String(error)));
+    }
   }
   function connectGoogle(){
-    if(!workerBase()){$("setupContent").classList.remove("hidden");setHint("Сначала укажи URL Cloudflare Worker.");return;}
-    location.href=workerBase()+"/auth/start";
+    if(!config.clientId||!config.spreadsheetId){setHint("Сначала заполни OAuth Client ID и Spreadsheet ID и нажми «Сохранить настройки».");$("setupContent").classList.remove("hidden");return;}
+    initGoogle();
+    if(!tokenClient){setHint("Не удалось загрузить или запустить Google Identity Services. Открой сайт в Safari/Chrome.");return;}
+    setStatus("Ожидаю ответ Google…");
+    setHint("Заверши вход в Google. Не закрывай вкладку сайта, пока не вернёшься из окна авторизации.");
+    try {
+      tokenClient.requestAccessToken({prompt:"consent"});
+    } catch(error) {
+      setStatus("Не удалось открыть Google","error");
+      setHint("Браузер не открыл окно авторизации: "+(error?.message||String(error)));
+    }
   }
-  async function handleLoginReturn(){
-    const p=new URLSearchParams(location.search),code=p.get("login_code"),err=p.get("oauth_error");
-    if(err){history.replaceState({},"",location.pathname);setStatus("Ошибка входа","error");setHint("Google OAuth: "+err);return;}
-    if(!code)return;
-    history.replaceState({},"",location.pathname);setStatus("Завершаю подключение…","connected");
-    try{const d=await api("/auth/exchange",{method:"POST",body:JSON.stringify({code})});sessionToken=d.sessionToken;sessionStorage.setItem(SESSION_KEY,sessionToken);await syncFromSheet();}
-    catch(e){sessionToken="";sessionStorage.removeItem(SESSION_KEY);setStatus("Ошибка подключения","error");setHint(e.message);showToast(e.message);}
+  async function api(path, options={}){
+    if(!accessToken||Date.now()>tokenExpiry-30000)throw new Error("Сеанс Google истёк. Нажми «Подключить Google» ещё раз.");
+    const response=await fetch("https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(config.spreadsheetId)+path,{...options,headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json",...(options.headers||{})}});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error?.message||`Ошибка Google Sheets API: ${response.status}`);
+    return data;
   }
   async function syncFromSheet(){
-    try{setHint("Загружаю записи из Google Таблицы…");const d=await api("/api/rows");entries=(d.rows||[]).filter(valid);setStatus("Синхронизировано","connected");setHint("Получено записей: "+entries.length+". Обновлено: "+new Date().toLocaleTimeString("ru-RU"));render();}
-    catch(e){if(/сессия|session|401/i.test(e.message)){sessionToken="";sessionStorage.removeItem(SESSION_KEY);}setStatus("Ошибка синхронизации","error");setHint(e.message);showToast(e.message);}
+    try{
+      setHint("Загружаю записи из Google Таблицы…");
+      const data=await api(`/values/${encodeURIComponent(sheetTitle+"!A:E")}?valueRenderOption=UNFORMATTED_VALUE`);
+      const rows=data.values||[];
+      if(!rows.length){entries=[];setHint("Лист пуст. Добавь заголовки id, date, amount, note, createdAt в первой строке.");render();return;}
+      const headers=rows[0].map(v=>String(v).trim());
+      const required=["id","date","amount","note","createdAt"];
+      if(required.some(h=>!headers.includes(h)))throw new Error("Не найдены нужные заголовки. Требуются: id, date, amount, note, createdAt.");
+      const ix=Object.fromEntries(required.map(h=>[h,headers.indexOf(h)]));
+      entries=rows.slice(1).map((r,i)=>({id:String(r[ix.id]||""),date:normalizeSheetDate(r[ix.date]),amount:Number(String(r[ix.amount]||"").replace(",",".")),note:String(r[ix.note]||""),createdAt:Number(r[ix.createdAt]||0),sheetRow:i+2})).filter(valid);
+      setStatus("Синхронизировано","connected");setHint(`Получено записей: ${entries.length}. Последняя синхронизация: ${new Date().toLocaleTimeString("ru-RU")}.`);render();
+    }catch(e){setStatus("Ошибка синхронизации","error");setHint(e.message);showToast(e.message);}
   }
-  async function appendEntry(entry){return api("/api/append",{method:"POST",body:JSON.stringify(entry)});}
-  async function updateEntry(entry){return api("/api/update",{method:"POST",body:JSON.stringify(entry)});}
-  async function deleteEntryFromSheet(id){return api("/api/delete",{method:"POST",body:JSON.stringify({id})});}
+  async function appendEntry(entry){
+    await api(`/values/${encodeURIComponent(sheetTitle+"!A:E")}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,{method:"POST",body:JSON.stringify({values:[[entry.id,entry.date,entry.amount,entry.note,entry.createdAt]]})});
+  }
+  async function updateEntry(entry){
+    await syncRowsForMutation();
+    const current=entries.find(e=>e.id===entry.id);if(!current)throw new Error("Запись уже отсутствует в таблице. Обнови данные.");
+    const range=`${sheetTitle}!A${current.sheetRow}:E${current.sheetRow}`;
+    await api(`/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`,{method:"PUT",body:JSON.stringify({values:[[entry.id,entry.date,entry.amount,entry.note,entry.createdAt]]})});
+  }
+  async function syncRowsForMutation(){
+    const data=await api(`/values/${encodeURIComponent(sheetTitle+"!A:E")}?valueRenderOption=UNFORMATTED_VALUE`);const rows=data.values||[];const h=(rows[0]||[]).map(String);const idCol=h.indexOf("id");
+    if(idCol<0)throw new Error("В таблице не найден столбец id.");
+    entries=rows.slice(1).map((r,i)=>({id:String(r[idCol]||""),date:normalizeSheetDate(r[h.indexOf("date")]),amount:Number(String(r[h.indexOf("amount")]||"").replace(",",".")),note:String(r[h.indexOf("note")]||""),createdAt:Number(r[h.indexOf("createdAt")]||0),sheetRow:i+2})).filter(valid);
+  }
+  async function deleteEntryFromSheet(id){
+    await syncRowsForMutation();const e=entries.find(x=>x.id===id);if(!e)throw new Error("Запись уже удалена из таблицы.");
+    const meta=await api("");const sheet=(meta.sheets||[]).find(s=>s.properties?.title===sheetTitle);if(!sheet)throw new Error(`В таблице нет листа «${sheetTitle}».`);
+    await api(":batchUpdate",{method:"POST",body:JSON.stringify({requests:[{deleteDimension:{range:{sheetId:sheet.properties.sheetId,dimension:"ROWS",startIndex:e.sheetRow-1,endIndex:e.sheetRow}}}]})});
+  }
   function render(){
     const m=monthFilter.value||monthISO(), monthEntries=entries.filter(e=>e.date.startsWith(m)), today=entries.filter(e=>e.date===todayISO());
     $("monthTotal").textContent=money(sum(monthEntries));$("monthLabel").textContent=monthName(m);$("todayTotal").textContent=money(sum(today));$("entryCount").textContent=String(entries.length);
@@ -75,22 +138,11 @@
   function resetForm(){editingId=null;form.reset();dateInput.value=todayISO();$("submitButton").textContent="Добавить доход";$("cancelEdit").classList.add("hidden");$("formHint").textContent="Запись будет сохранена в подключённой Google Таблице.";}
   function beginEdit(id){const e=entries.find(x=>x.id===id);if(!e)return;editingId=id;dateInput.value=e.date;amountInput.value=e.amount;noteInput.value=e.note||"";$("submitButton").textContent="Сохранить изменения";$("cancelEdit").classList.remove("hidden");form.scrollIntoView({behavior:"smooth",block:"center"});amountInput.focus();}
   async function removeEntry(id){if(!confirm("Удалить запись из Google Таблицы?"))return;try{await deleteEntryFromSheet(id);await syncFromSheet();showToast("Запись удалена из таблицы");if(editingId===id)resetForm();}catch(e){setHint(e.message);showToast(e.message);}}
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if(!sessionToken){showToast("Сначала подключи Google");return;}
-    const date=dateInput.value,amount=Number(amountInput.value),note=noteInput.value.trim(),old=entries.find(e=>e.id===editingId);
-    if(!date||!Number.isFinite(amount)||amount<=0){alert("Укажи корректную дату и сумму больше нуля.");return;}
-    const button=$("submitButton");button.disabled=true;
-    try{
-      const entry={id:editingId||crypto.randomUUID(),date,amount,note,createdAt:old?.createdAt||Date.now()};
-      if(editingId)await updateEntry(entry);else await appendEntry(entry);
-      monthFilter.value=date.slice(0,7);resetForm();await syncFromSheet();showToast(old?"Изменения сохранены":"Доход добавлен");
-    }catch(e){setHint(e.message);showToast(e.message);}finally{button.disabled=false;}
-  });
+  form.addEventListener("submit",async ev=>{ev.preventDefault();const wasEditing=Boolean(editingId);if(!accessToken){showToast("Сначала подключи Google");return;}const date=dateInput.value,amount=Number(amountInput.value),note=noteInput.value.trim();if(!date||!Number.isFinite(amount)||amount<=0){alert("Укажи корректную дату и сумму больше нуля.");return;}const button=$("submitButton");button.disabled=true;try{if(editingId){const old=entries.find(e=>e.id===editingId);if(!old)throw new Error("Запись не найдена. Синхронизируй таблицу.");await updateEntry({...old,date,amount,note});}else{await appendEntry({id:crypto.randomUUID(),date,amount,note,createdAt:Date.now()});}monthFilter.value=date.slice(0,7);resetForm();await syncFromSheet();showToast(wasEditing?"Изменения сохранены":"Доход добавлен");}catch(e){setHint(e.message);showToast(e.message);}finally{button.disabled=false;}});
   $("cancelEdit").onclick=resetForm;monthFilter.onchange=render;
-  $("saveConfig").onclick=saveConfig;$("connectGoogle").onclick=connectGoogle;$("syncNow").onclick=()=>sessionToken?syncFromSheet():connectGoogle();
+  $("saveConfig").onclick=()=>{saveConfig();};$("connectGoogle").onclick=connectGoogle;$("syncNow").onclick=()=>{if(!accessToken){connectGoogle();return;}syncFromSheet();};
   $("toggleSetup").onclick=()=>{const c=$("setupContent"),hidden=c.classList.toggle("hidden");$("toggleSetup").textContent=hidden?"Показать настройки":"Скрыть настройки";};
   $("exportCsv").onclick=()=>{const list=selectedEntries();if(!list.length){showToast("Нет записей для экспорта");return;}const rows=[["Дата","Сумма (RUB)","Комментарий"],...list.map(e=>[e.date,String(e.amount),e.note||""])],csv="\uFEFF"+rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(";")).join("\r\n"),blob=new Blob([csv],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`dohody-${monthFilter.value||"vse"}.csv`;document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);};
-  $("clearAll").onclick=async()=>{if(!entries.length||!confirm("Удалить ВСЕ записи из Google Таблицы? Это действие нельзя отменить."))return;try{await api("/api/clear",{method:"POST",body:"{}"});await syncFromSheet();showToast("Все записи удалены");}catch(e){setHint(e.message);showToast(e.message);}};
-  $("workerUrl").value=config.workerUrl||"";dateInput.value=todayISO();monthFilter.value=monthISO();render();setStatus("Не подключено");handleLoginReturn();if(sessionToken)syncFromSheet();
+  $("clearAll").onclick=async()=>{if(!entries.length)return;if(!confirm("Удалить ВСЕ записи из Google Таблицы? Это действие нельзя отменить."))return;try{const meta=await api("");const sh=(meta.sheets||[]).find(s=>s.properties?.title===sheetTitle);if(!sh)throw new Error("Лист не найден");const last=entries.reduce((max,e)=>Math.max(max,e.sheetRow||1),1);if(last>1)await api(":batchUpdate",{method:"POST",body:JSON.stringify({requests:[{deleteDimension:{range:{sheetId:sh.properties.sheetId,dimension:"ROWS",startIndex:1,endIndex:last}}}]})});await syncFromSheet();showToast("Все записи удалены");}catch(e){setHint(e.message);showToast(e.message);}};
+  $("clientId").value=config.clientId||"";$("spreadsheetId").value=config.spreadsheetId||"";dateInput.value=todayISO();monthFilter.value=monthISO();render();setStatus("Не подключено");
 })();
