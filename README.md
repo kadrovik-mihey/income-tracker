@@ -80,3 +80,8 @@ income-tracker/
 ├── .nojekyll
 └── README.md
 ```
+
+
+## Новый способ подключения Google (v4)
+
+Для мобильных браузеров добавлен серверный OAuth через Cloudflare Worker без popup. Инструкция и backend-код находятся в [`cloudflare-worker/`](cloudflare-worker/README.md). После настройки Worker на сайте нужно указать только его базовый URL. Старые поля Client ID и Spreadsheet ID больше не используются в браузере.
