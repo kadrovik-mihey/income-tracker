@@ -15,8 +15,24 @@
         <p class="eyebrow">ЛИЧНЫЕ ФИНАНСЫ</p>
         <h1>Мои доходы</h1>
       </div>
-      <span class="local-badge"><span></span> Локальное хранение</span>
+      <div class="connection-area"><span id="connectionStatus" class="local-badge"><span></span> Не подключено</span><button class="button button-secondary" id="connectGoogle" type="button">Подключить Google</button></div>
     </header>
+
+    <section class="panel setup-panel" id="setupPanel">
+      <div class="section-heading">
+        <div><p class="eyebrow">ПОДКЛЮЧЕНИЕ БАЗЫ</p><h2>Настройка Google Таблицы</h2></div>
+        <button class="text-button" id="toggleSetup" type="button">Скрыть настройки</button>
+      </div>
+      <div id="setupContent">
+        <p class="setup-description">Укажи OAuth Client ID из Google Cloud и ID своей таблицы. Эти значения не являются секретными. Доступ к данным будет выдаваться через твой Google-аккаунт.</p>
+        <div class="setup-grid">
+          <label>Google OAuth Client ID<input id="clientId" type="text" placeholder="123456789-abc.apps.googleusercontent.com" autocomplete="off"></label>
+          <label>Spreadsheet ID<input id="spreadsheetId" type="text" placeholder="ID из адреса Google Таблицы" autocomplete="off"></label>
+        </div>
+        <div class="setup-actions"><button class="button button-primary" id="saveConfig" type="button">Сохранить настройки</button><button class="button button-secondary" id="syncNow" type="button">Синхронизировать</button></div>
+        <p class="form-hint" id="syncHint">Создай в таблице лист «Доходы» с колонками: id, date, amount, note, createdAt.</p>
+      </div>
+    </section>
 
     <section class="summary-grid" aria-label="Сводка доходов">
       <article class="summary-card primary">
@@ -59,7 +75,7 @@
         <button class="button button-primary" id="submitButton" type="submit">Добавить доход</button>
         <button class="button button-quiet hidden" id="cancelEdit" type="button">Отмена</button>
       </form>
-      <p class="form-hint" id="formHint">Запись сохранится в памяти этого браузера на этом устройстве.</p>
+      <p class="form-hint" id="formHint">Для добавления и изменения записей сначала подключи Google Таблицу.</p>
     </section>
 
     <section class="panel">
@@ -111,11 +127,12 @@
     </section>
 
     <footer>
-      <p>Данные хранятся только в локальном хранилище браузера (localStorage).</p>
+      <p>Источник данных — твоя личная Google Таблица. Доступ предоставляется через Google OAuth.</p>
       <button id="clearAll" class="text-button" type="button">Удалить все данные</button>
     </footer>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="https://accounts.google.com/gsi/client"></script>
   <script src="app.js"></script>
 </body>
 </html>

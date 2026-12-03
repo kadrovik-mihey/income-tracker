@@ -125,3 +125,12 @@ footer p { margin: 0; }
   .calendar-day .day-number { font-size: 10px; }
   .calendar-day .day-income { font-size: 8px; }
 }
+
+.connection-area { display:flex; align-items:center; gap:9px; flex-wrap:wrap; justify-content:flex-end; }
+.setup-panel { border-color: rgba(112,224,176,.25); }
+.setup-description { color:var(--muted); font-size:12px; line-height:1.6; margin:-8px 0 16px; }
+.setup-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.setup-actions { display:flex; gap:9px; margin-top:14px; }
+#connectionStatus.connected span { background:var(--accent); }
+#connectionStatus.error span { background:var(--danger); }
+@media(max-width:650px){ .setup-grid{grid-template-columns:1fr;} .connection-area{align-items:flex-end;flex-direction:column;} .setup-actions .button{flex:1;} }
