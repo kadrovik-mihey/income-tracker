@@ -24,13 +24,12 @@
         <button class="text-button" id="toggleSetup" type="button">Скрыть настройки</button>
       </div>
       <div id="setupContent">
-        <p class="setup-description">Укажи OAuth Client ID из Google Cloud и ID своей таблицы. Эти значения не являются секретными. Доступ к данным будет выдаваться через твой Google-аккаунт.</p>
+        <p class="setup-description">Укажи адрес Cloudflare Worker. Google OAuth и доступ к таблице выполняются на сервере.</p>
         <div class="setup-grid">
-          <label>Google OAuth Client ID<input id="clientId" type="text" placeholder="123456789-abc.apps.googleusercontent.com" autocomplete="off"></label>
-          <label>Spreadsheet ID<input id="spreadsheetId" type="text" placeholder="ID из адреса Google Таблицы" autocomplete="off"></label>
+          <label class="wide">Адрес Cloudflare Worker<input id="workerUrl" type="url" placeholder="https://income-tracker-api.ТВОЙ-АККАУНТ.workers.dev" autocomplete="url"></label>
         </div>
         <div class="setup-actions"><button class="button button-primary" id="saveConfig" type="button">Сохранить настройки</button><button class="button button-secondary" id="syncNow" type="button">Синхронизировать</button></div>
-        <p class="form-hint" id="syncHint">Создай в таблице лист «Доходы» с колонками: id, date, amount, note, createdAt.</p>
+        <p class="form-hint" id="syncHint">Таблица и OAuth настраиваются в Cloudflare Worker.</p>
       </div>
     </section>
 
@@ -132,7 +131,6 @@
     </footer>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="https://accounts.google.com/gsi/client"></script>
   <script src="app.js"></script>
 </body>
 </html>
