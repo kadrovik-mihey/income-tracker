@@ -29,17 +29,55 @@
   function selectedEntries(){const m=monthFilter.value;return entries.filter(e=>!m||e.date.startsWith(m)).sort((a,b)=>b.date.localeCompare(a.date)||Number(b.createdAt||0)-Number(a.createdAt||0));}
 
   function initGoogle(){
-    if(!window.google?.accounts?.oauth2){setStatus("Google API не загрузился","error");return;}
-    tokenClient=google.accounts.oauth2.initTokenClient({client_id:config.clientId,scope:"https://www.googleapis.com/auth/spreadsheets",callback:async response=>{
-      if(response.error){setStatus("Ошибка авторизации","error");setHint("Google не выдал доступ: "+response.error);return;}
-      accessToken=response.access_token;tokenExpiry=Date.now()+Number(response.expires_in||3600)*1000;
-      setStatus("Google подключён","connected"); await syncFromSheet();
-    }});
+    if(!window.google?.accounts?.oauth2){setStatus("Google API не загрузился","error");setHint("Не загружена библиотека Google Identity Services. Открой сайт в Safari/Chrome и проверь блокировку сторонних скриптов.");return;}
+    try {
+      tokenClient=google.accounts.oauth2.initTokenClient({
+        client_id:config.clientId,
+        scope:"https://www.googleapis.com/auth/spreadsheets",
+        callback:async response=>{
+          if(response.error){
+            accessToken=null;
+            setStatus("Ошибка авторизации","error");
+            setHint("Google вернул ошибку OAuth: "+response.error+". Проверь Test users и OAuth Client ID.");
+            return;
+          }
+          if(!response.access_token){
+            accessToken=null;
+            setStatus("Токен не получен","error");
+            setHint("Google завершил окно авторизации, но не вернул access_token. Попробуй Safari или Chrome.");
+            return;
+          }
+          accessToken=response.access_token;
+          tokenExpiry=Date.now()+Number(response.expires_in||3600)*1000;
+          setStatus("Токен получен — проверяю таблицу…","connected");
+          setHint("Авторизация Google успешна. Проверяю доступ к указанной таблице…");
+          await syncFromSheet();
+        },
+        error_callback:error=>{
+          accessToken=null;
+          const type=error?.type||"unknown";
+          setStatus("Окно Google не завершено","error");
+          setHint("Google OAuth: "+type+". Если окно закрылось или браузер блокирует popup, открой сайт в Safari/Chrome и повтори подключение.");
+        }
+      });
+    } catch(error) {
+      tokenClient=null;
+      setStatus("Не удалось запустить Google","error");
+      setHint("Ошибка инициализации Google OAuth: "+(error?.message||String(error)));
+    }
   }
   function connectGoogle(){
     if(!config.clientId||!config.spreadsheetId){setHint("Сначала заполни OAuth Client ID и Spreadsheet ID и нажми «Сохранить настройки».");$("setupContent").classList.remove("hidden");return;}
-    initGoogle(); if(!tokenClient){setHint("Не удалось загрузить Google Identity Services. Проверь интернет-соединение.");return;}
-    tokenClient.requestAccessToken({prompt:accessToken?"":"consent"});
+    initGoogle();
+    if(!tokenClient){setHint("Не удалось загрузить или запустить Google Identity Services. Открой сайт в Safari/Chrome.");return;}
+    setStatus("Ожидаю ответ Google…");
+    setHint("Заверши вход в Google. Не закрывай вкладку сайта, пока не вернёшься из окна авторизации.");
+    try {
+      tokenClient.requestAccessToken({prompt:"consent"});
+    } catch(error) {
+      setStatus("Не удалось открыть Google","error");
+      setHint("Браузер не открыл окно авторизации: "+(error?.message||String(error)));
+    }
   }
   async function api(path, options={}){
     if(!accessToken||Date.now()>tokenExpiry-30000)throw new Error("Сеанс Google истёк. Нажми «Подключить Google» ещё раз.");
