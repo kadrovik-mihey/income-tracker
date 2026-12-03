@@ -11,7 +11,7 @@
   const formatDate = iso => { const [y,m,d]=iso.split("-").map(Number); return new Intl.DateTimeFormat("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date(y,m-1,d)); };
   const monthName = iso => { if(!iso)return ""; const [y,m]=iso.split("-").map(Number); return new Intl.DateTimeFormat("ru-RU",{month:"long",year:"numeric"}).format(new Date(y,m-1,1)); };
   function loadConfig(){try{return JSON.parse(localStorage.getItem(CONFIG_KEY)||"{}");}catch{return {};}}
-  function saveConfig(){ config={workerUrl:$("workerUrl").value.trim().replace(/\\/+$/,"")}; localStorage.setItem(CONFIG_KEY,JSON.stringify(config)); showToast("Адрес Worker сохранён"); }
+  function saveConfig(){ config={workerUrl:$("workerUrl").value.trim().replace(/[/]+$/,"")}; localStorage.setItem(CONFIG_KEY,JSON.stringify(config)); showToast("Адрес Worker сохранён"); }
   function valid(e){return e&&typeof e.id==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&Number.isFinite(Number(e.amount))&&Number(e.amount)>0;}
   function normalizeSheetDate(value){
     if(typeof value==="number"&&Number.isFinite(value)){const d=new Date(Date.UTC(1899,11,30)+Math.round(value)*86400000);return d.toISOString().slice(0,10);}
@@ -28,7 +28,7 @@
   function sum(a){return a.reduce((s,e)=>s+Number(e.amount),0);}
   function selectedEntries(){const m=monthFilter.value;return entries.filter(e=>!m||e.date.startsWith(m)).sort((a,b)=>b.date.localeCompare(a.date)||Number(b.createdAt||0)-Number(a.createdAt||0));}
 
-  function workerBase(){return (config.workerUrl||"").replace(/\\/+$/,"");}
+  function workerBase(){return (config.workerUrl||"").replace(/[/]+$/,"");}
   async function api(path,options={}){
     if(!workerBase())throw new Error("Сначала укажи URL Cloudflare Worker и сохрани настройки.");
     const headers={"Content-Type":"application/json",...(options.headers||{})};
@@ -91,6 +91,6 @@
   $("saveConfig").onclick=saveConfig;$("connectGoogle").onclick=connectGoogle;$("syncNow").onclick=()=>sessionToken?syncFromSheet():connectGoogle();
   $("toggleSetup").onclick=()=>{const c=$("setupContent"),hidden=c.classList.toggle("hidden");$("toggleSetup").textContent=hidden?"Показать настройки":"Скрыть настройки";};
   $("exportCsv").onclick=()=>{const list=selectedEntries();if(!list.length){showToast("Нет записей для экспорта");return;}const rows=[["Дата","Сумма (RUB)","Комментарий"],...list.map(e=>[e.date,String(e.amount),e.note||""])],csv="\uFEFF"+rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(";")).join("\r\n"),blob=new Blob([csv],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`dohody-${monthFilter.value||"vse"}.csv`;document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);};
-  $("clearAll").onclick=async()=>{if(!entries.length)return;if(!confirm("Удалить ВСЕ записи из Google Таблицы? Это действие нельзя отменить."))return;try{const meta=await api("");const sh=(meta.sheets||[]).find(s=>s.properties?.title===sheetTitle);if(!sh)throw new Error("Лист не найден");const last=entries.reduce((max,e)=>Math.max(max,e.sheetRow||1),1);if(last>1)await api(":batchUpdate",{method:"POST",body:JSON.stringify({requests:[{deleteDimension:{range:{sheetId:sh.properties.sheetId,dimension:"ROWS",startIndex:1,endIndex:last}}}]})});await syncFromSheet();showToast("Все записи удалены");}catch(e){setHint(e.message);showToast(e.message);}};
+  $("clearAll").onclick=async()=>{if(!entries.length||!confirm("Удалить ВСЕ записи из Google Таблицы? Это действие нельзя отменить."))return;try{await api("/api/clear",{method:"POST",body:"{}"});await syncFromSheet();showToast("Все записи удалены");}catch(e){setHint(e.message);showToast(e.message);}};
   $("workerUrl").value=config.workerUrl||"";dateInput.value=todayISO();monthFilter.value=monthISO();render();setStatus("Не подключено");handleLoginReturn();if(sessionToken)syncFromSheet();
 })();
