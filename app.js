@@ -88,17 +88,17 @@
   }
   async function ensureSheetIds(rows){
     if(!rows.length){
-      await api(\`/values/\${encodeURIComponent(sheetTitle+"!A1:E1")}?valueInputOption=RAW\`,{method:"PUT",body:JSON.stringify({values:[["id","date","amount","note","createdAt"]]})});
+      await api(`/values/${encodeURIComponent(sheetTitle+"!A1:E1")}?valueInputOption=RAW`,{method:"PUT",body:JSON.stringify({values:[["id","date","amount","note","createdAt"]]})});
       return [["id","date","amount","note","createdAt"]];
     }
     let headers=rows[0].map(v=>String(v).trim());
     if(!headers.includes("id")){
       const meta=await api("");
       const sheet=(meta.sheets||[]).find(x=>x.properties?.title===sheetTitle);
-      if(!sheet)throw new Error(\`В таблице нет листа «\${sheetTitle}».\`);
+      if(!sheet)throw new Error(`В таблице нет листа «${sheetTitle}».`);
       await api(":batchUpdate",{method:"POST",body:JSON.stringify({requests:[{insertDimension:{range:{sheetId:sheet.properties.sheetId,dimension:"COLUMNS",startIndex:0,endIndex:1},inheritFromBefore:false}}]})});
-      await api(\`/values/\${encodeURIComponent(sheetTitle+"!A1:A1")}?valueInputOption=RAW\`,{method:"PUT",body:JSON.stringify({values:[["id"]]})});
-      const refreshed=await api(\`/values/\${encodeURIComponent(sheetTitle+"!A:E")}?valueRenderOption=UNFORMATTED_VALUE\`);
+      await api(`/values/${encodeURIComponent(sheetTitle+"!A1:A1")}?valueInputOption=RAW`,{method:"PUT",body:JSON.stringify({values:[["id"]]})});
+      const refreshed=await api(`/values/${encodeURIComponent(sheetTitle+"!A:E")}?valueRenderOption=UNFORMATTED_VALUE`);
       rows=refreshed.values||[];
       headers=(rows[0]||[]).map(v=>String(v).trim());
     }
@@ -110,26 +110,26 @@
       const id=String(r[0]||"").trim();
       if(!id||seen.has(id)){
         const fresh=crypto.randomUUID();
-        updates.push({range:\`\${sheetTitle}!A\${i+2}:A\${i+2}\`,values:[[fresh]]});
+        updates.push({range:`${sheetTitle}!A${i+2}:A${i+2}`,values:[[fresh]]});
         r[0]=fresh;
         seen.add(fresh);
       }else seen.add(id);
     });
     if(updates.length){
       await api("/values:batchUpdate",{method:"POST",body:JSON.stringify({valueInputOption:"RAW",data:updates})});
-      showToast(\`ID присвоены: \${updates.length} записей\`);
+      showToast(`ID присвоены: ${updates.length} записей`);
     }
     return rows;
   }
   async function syncFromSheet(){
     try{
       setHint("Загружаю записи из Google Таблицы…");
-      const data=await api(\`/values/\${encodeURIComponent(sheetTitle+"!A:E")}?valueRenderOption=UNFORMATTED_VALUE\`);
+      const data=await api(`/values/${encodeURIComponent(sheetTitle+"!A:E")}?valueRenderOption=UNFORMATTED_VALUE`);
       const rows=await ensureSheetIds(data.values||[]);
       const headers=rows[0].map(v=>String(v).trim());
       const ix=Object.fromEntries(["id","date","amount","note","createdAt"].map(h=>[h,headers.indexOf(h)]));
       entries=rows.slice(1).map((r,i)=>({id:String(r[ix.id]||"").trim(),date:normalizeSheetDate(r[ix.date]),amount:Number(String(r[ix.amount]||"").replace(",",".")),note:String(r[ix.note]||""),createdAt:Number(r[ix.createdAt]||0),sheetRow:i+2})).filter(valid);
-      setStatus("Синхронизировано","connected");setHint(\`Получено записей: \${entries.length}. Последняя синхронизация: \${new Date().toLocaleTimeString("ru-RU")}.\`);render();
+      setStatus("Синхронизировано","connected");setHint(`Получено записей: ${entries.length}. Последняя синхронизация: ${new Date().toLocaleTimeString("ru-RU")}.`);render();
     }catch(e){setStatus("Ошибка синхронизации","error");setHint(e.message);showToast(e.message);}
   }
   async function appendEntry(entry){
@@ -142,7 +142,7 @@
     await api(`/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`,{method:"PUT",body:JSON.stringify({values:[[entry.id,entry.date,entry.amount,entry.note,entry.createdAt]]})});
   }
   async function syncRowsForMutation(){
-    const data=await api(\`/values/\${encodeURIComponent(sheetTitle+"!A:E")}?valueRenderOption=UNFORMATTED_VALUE\`);
+    const data=await api(`/values/${encodeURIComponent(sheetTitle+"!A:E")}?valueRenderOption=UNFORMATTED_VALUE`);
     const rows=await ensureSheetIds(data.values||[]);
     const h=(rows[0]||[]).map(v=>String(v).trim());
     const ix=Object.fromEntries(["id","date","amount","note","createdAt"].map(k=>[k,h.indexOf(k)]));
@@ -176,7 +176,7 @@
   $("cancelEdit").onclick=resetForm;monthFilter.onchange=render;
   $("saveConfig").onclick=()=>{saveConfig();};$("connectGoogle").onclick=connectGoogle;$("syncNow").onclick=()=>{if(!accessToken){connectGoogle();return;}syncFromSheet();};
   $("toggleSetup").onclick=()=>{const c=$("setupContent"),hidden=c.classList.toggle("hidden");$("toggleSetup").textContent=hidden?"Показать настройки":"Скрыть настройки";};
-  $("exportCsv").onclick=()=>{const list=[...entries].sort((a,b)=>a.date.localeCompare(b.date)||Number(a.createdAt||0)-Number(b.createdAt||0));if(!list.length){showToast("Нет записей для экспорта");return;}const rows=[["id","date","amount","note","createdAt"],...list.map(e=>[e.id,e.date,String(e.amount),e.note||"",String(e.createdAt||0)])],csv="\uFEFF"+rows.map(r=>r.map(v=>\`"\${String(v).replace(/"/g,'""')}"\`).join(";")).join("\r\n"),blob=new Blob([csv],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=\`income-backup-\${todayISO()}.csv\`;document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);};
+  $("exportCsv").onclick=()=>{const list=[...entries].sort((a,b)=>a.date.localeCompare(b.date)||Number(a.createdAt||0)-Number(b.createdAt||0));if(!list.length){showToast("Нет записей для экспорта");return;}const rows=[["id","date","amount","note","createdAt"],...list.map(e=>[e.id,e.date,String(e.amount),e.note||"",String(e.createdAt||0)])],csv="\uFEFF"+rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(";")).join("\r\n"),blob=new Blob([csv],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`income-backup-${todayISO()}.csv`;document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);};
   $("clearAll").onclick=async()=>{if(!entries.length)return;if(!confirm("Удалить ВСЕ записи из Google Таблицы? Это действие нельзя отменить."))return;try{const meta=await api("");const sh=(meta.sheets||[]).find(s=>s.properties?.title===sheetTitle);if(!sh)throw new Error("Лист не найден");const last=entries.reduce((max,e)=>Math.max(max,e.sheetRow||1),1);if(last>1)await api(":batchUpdate",{method:"POST",body:JSON.stringify({requests:[{deleteDimension:{range:{sheetId:sh.properties.sheetId,dimension:"ROWS",startIndex:1,endIndex:last}}}]})});await syncFromSheet();showToast("Все записи удалены");}catch(e){setHint(e.message);showToast(e.message);}};
   $("clientId").value=config.clientId||"";$("spreadsheetId").value=config.spreadsheetId||"";dateInput.value=todayISO();monthFilter.value=monthISO();render();setStatus("Не подключено");
 })();
